@@ -53,6 +53,8 @@
 --   API.LocalBound(mapID, ax, ay, bx, by) -> yards | nil
 --       The least the walk can cost, from the grid's landmarks: a cheap test
 --       of whether a leg can be straight at all, without a search.
+--   API.NavigateToService(kind, spec?) and API.QuestObjectiveTargets(questID):
+--       see their sections below.
 --
 -- A journey belongs to a token only from the moment a route starts whose
 -- destination matches the request (same map, within MATCH_YARDS). Another
@@ -617,4 +619,47 @@ function API.NavigateToService(kind, spec)
     Planner.Inspect(pick)
     if FG.Window and FG.Window.ShowRoute then FG.Try(FG.Window.ShowRoute) end
     return true, pick.name
+end
+
+-- ==== version 2: what a quest asks for ======================================
+--   API.QuestObjectiveTargets(questID) -> list | nil
+--       What the quest's objectives name, from Questie when it is loaded and
+--       knows the quest (nil otherwise): { { kind = "monster" | "item" |
+--       "object", ids = { ... }, drops = { npcIDs } (items: who drops it) } }.
+--       Read-only facts from Questie's database, for another addon to match
+--       its own creatures and materials against the player's quest log. Says
+--       nothing about whether a quest is available: only the log says that.
+local MAX_TARGET_IDS = 60
+
+local function Ids(list, out)
+    for _, v in ipairs(type(list) == "table" and list or {}) do
+        if type(v) == "number" and #out < MAX_TARGET_IDS then out[#out + 1] = v end
+    end
+    return out
+end
+
+function API.QuestObjectiveTargets(questID)
+    questID = Num(questID)
+    local QDB = FG.QuestDB
+    if not (questID and QDB and QDB.Ready() and QDB.Exists(questID)) then return nil end
+    local ok, quest = pcall(function() return QDB.Quest and QDB.Quest(questID) end)
+    local data = ok and type(quest) == "table" and quest.ObjectiveData or nil
+    if type(data) ~= "table" then return {} end
+    local out, npcs = {}, {}
+    for _, o in ipairs(data) do
+        if type(o) == "table" then
+            local kind = o.Type
+            if (kind == "monster" or kind == "killcredit") then
+                if type(o.Id) == "number" then Ids({ o.Id }, npcs) end
+                Ids(o.IdList, npcs)
+            elseif kind == "item" and type(o.Id) == "number" then
+                local src = QDB.ItemSources(o.Id)
+                out[#out + 1] = { kind = "item", ids = { o.Id }, drops = Ids(src.npcs, {}) }
+            elseif kind == "object" and type(o.Id) == "number" then
+                out[#out + 1] = { kind = "object", ids = { o.Id } }
+            end
+        end
+    end
+    if #npcs > 0 then table.insert(out, 1, { kind = "monster", ids = npcs }) end
+    return out
 end

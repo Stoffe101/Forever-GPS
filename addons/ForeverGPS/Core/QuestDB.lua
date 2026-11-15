@@ -60,6 +60,13 @@ function QuestDB.List(id, key)
     return {}
 end
 
+-- Questie's own quest object (its ObjectiveData), when this Questie has GetQuest.
+function QuestDB.Quest(id)
+    if not (QuestDB.Exists(id) and type(Q.db.GetQuest) == "function") then return nil end
+    local ok, quest = pcall(Q.db.GetQuest, id)
+    return ok and type(quest) == "table" and quest or nil
+end
+
 function QuestDB.Name(id)
     local name = QuestDB.Field(id, "name")
     return type(name) == "string" and name ~= "" and name or nil

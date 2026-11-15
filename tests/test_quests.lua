@@ -408,4 +408,22 @@ function tests.questie_arrivingLater_isPickedUp()
     T.lacks(c.FG.QuestsView.Get().list.items[1].text or "", "Questie", "and with it, it stops saying so")
 end
 
+-- API.QuestObjectiveTargets: Questie's facts for another addon, read-only.
+function tests.questObjectiveTargets_namesTheCreatures()
+    local c = WithQuestie()
+    T.ok(Stack.Until(c, function() return c.FG.QuestTargets.HasQuestie() end, 10), "Questie ready")
+    for _, fn in ipairs(c.questieReady or {}) do fn() end
+    local t = c.FG.API.QuestObjectiveTargets(1)
+    T.ok(t, "known quest")
+    T.eq(t[1].kind, "monster")
+    T.eq(#t[1].ids, 2, "both creatures")
+    T.eq(c.FG.API.QuestObjectiveTargets(424242), nil, "a quest Questie does not know")
+    T.eq(c.FG.API.QuestObjectiveTargets("x"), nil, "bad input")
+end
+
+function tests.questObjectiveTargets_withoutQuestie_isNil()
+    local c = Start()
+    T.eq(c.FG.API.QuestObjectiveTargets(1), nil)
+end
+
 return tests

@@ -64,3 +64,4 @@ Points are pulled straight (Douglas-Peucker) to `maxPoints`, keeping the turns t
 | Function | Returns |
 |---|---|
 | `NavigateToService(kind, spec?)` — `kind` = `mailbox`, `vendor`, `repair`, `inn`, `bank`, `auction` or `trainer` (`spec.profession` = "Skinning" ...) | true and the place's name, or false and a reason. Searches "nearest <kind>" with Forever-GPS's own search (enemy ground passed over) and opens that journey for the player to start with Go. A one-off trip: no token, and the caller's own guidance simply steps aside for it. |
+| `QuestObjectiveTargets(questID)` | Read-only: `{ { kind = "monster" | "item" | "object", ids, drops } }` from Questie when it is loaded and knows the quest, else nil. `drops` (items) are the creatures Questie says drop it. For matching your own creatures and materials to the player's quest log; it never says a quest is available (only the log does). |
