@@ -419,8 +419,14 @@ end
 
 -- Thrown off again and again (a player teleporting about): after four reroutes in a
 -- minute it pauses before the next, and says so.
-function tests.manyReroutesInAMinute_pause()
+-- The machine's speed is set (cpuStep, as in the jump tests above): a slice of planning
+-- does real work, so on a busy or slower machine a reroute takes longer than the eight
+-- seconds between jumps, the planner paces the reroutes itself (one at a time), fewer than
+-- four start in a minute and nothing needs holding. Unpinned, this test passed on an idle
+-- machine and failed when the full suite ran beside other work.
+local function ManyReroutes(cpuStep)
     local c = Start()
+    c.cpuStep = cpuStep
     Go(c)
     local ns = c.FG.Bridge.NS()
     local spots = { IRONFORGE, MENETHIL, IRONFORGE, MENETHIL, IRONFORGE, MENETHIL }
@@ -436,8 +442,27 @@ function tests.manyReroutesInAMinute_pause()
             end
         end
     end
+    return held, c, ns
+end
+
+function tests.manyReroutesInAMinute_pause()
+    local held, _, ns = ManyReroutes(0.05)   -- a fast machine: every reroute is ready within the jump
     T.ok(held, "held after many reroutes")
     T.ok(ns.GPS.Reroute ~= nil)
+end
+
+-- On slower machines the same jumps never run two plans at once, and guidance ends up
+-- from where the player is: the planner's own pace stands in for the hold.
+for _, speed in ipairs({ { "anOrdinaryMachine", 0.4 }, { "aSlowMachine", 1.5 } }) do
+    tests["manyReroutes_onePlanAtATime_on_" .. speed[1]] = function()
+        local _, c = ManyReroutes(speed[2])
+        T.ok(Stack.Until(c, function() return not c.FG.Bridge.IsPlanning() end, 120), "planning settles")
+        c:Advance(2)
+        T.ok(Stack.Until(c, function() return not c.FG.Bridge.IsPlanning() end, 120), "and stays settled")
+        local route = c.FG.Bridge.ActiveRoute()
+        T.ok(route ~= nil, "still guided")
+        T.ok(Near(c, MENETHIL) or route.offPlan == nil, "from where the player is")
+    end
 end
 
 -- A time saved with the route is from another session's clock: never a wait on reload.
