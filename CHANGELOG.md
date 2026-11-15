@@ -2,6 +2,10 @@
 
 ## 2.7.0 (unreleased, not yet tested in the game or on a controller)
 
+### Prices: a listing at the highest buyout
+
+- **No more "integer overflow attempting to store 99999990100"** (reported from the game, 20 and 22 times in a row, at the end of a scan and when the auction house closed mid-read). An item listed at the highest buyout the game allows (about 10 million gold) went into the client's `%d`, which takes 32-bit integers only. Prices are now written with `%.0f`, and one item that cannot be stored no longer stops the rest of a scan from being saved. Gold amounts past 32 bits read correctly too.
+
 ### WoW Forever's own Gamepad UI
 
 Testers using the game's built-in controller interface (Options, Gamepad, "Enable Gamepad UI") saw "Forever-GPS has been blocked from an action only available to the Blizzard UI", again and again, as they do with other addons. The reason, from the Forever client's own UI code: that interface keeps its focus and button bookkeeping in shared tables, which anything an addon does to the game's menus, popups, panels or open world map writes in the addon's name; from then on Blizzard's restricted `SetPreferredGamepadInteractTarget()` is blocked at every target change. [docs/CONTROLLER.md](docs/CONTROLLER.md#the-games-gamepad-ui)
