@@ -172,7 +172,7 @@ end)
 function Fares.Money(copper)
     if not copper then return "?" end
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-    if g > 0 then return s > 0 and ("%dg %ds"):format(g, s) or ("%dg"):format(g) end
+    if g > 0 then return s > 0 and ("%.0fg %ds"):format(g, s) or ("%.0fg"):format(g) end   -- %.0f: past 32 bits of gold too
     if s > 0 then return c > 0 and ("%ds %dc"):format(s, c) or ("%ds"):format(s) end
     return ("%dc"):format(c)
 end

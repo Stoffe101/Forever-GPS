@@ -386,4 +386,39 @@ function tests.wholeAuctions_matchEverySubsetChecked()
     end
 end
 
+-- A listing at the highest buyout (about 10 million gold) overflowed the client's 32-bit %d
+-- ("integer overflow attempting to store 99999990100", Market.lua Pack, 20 times in game).
+-- The client's string.format is copied here: %d past 32 bits is an error.
+function tests.aListingAtTheHighestBuyout_isStoredAndReadBack()
+    local c = Start({ auctions = {
+        { itemID = HERB, count = 1, buyout = 99999990100 },
+        { itemID = HERB, count = 4, buyout = 400 },
+    } })
+    local format = string.format
+    string.format = function(fmt, ...)
+        local args, n = { ... }, 0
+        for spec in fmt:gmatch("%%[%-%+ #0]*%d*%.?%d*([%a%%])") do
+            if spec ~= "%" then
+                n = n + 1
+                local v = args[n]
+                if (spec == "d" or spec == "i") and type(v) == "number" and math.abs(v) > 2147483647 then
+                    string.format = format
+                    error("integer overflow attempting to store " .. format("%.0f", v), 2)
+                end
+            end
+        end
+        return format(fmt, ...)
+    end
+    -- The list from the report: one listing, at 99,999,990,100 copper.
+    local ok, packed = pcall(c.FG.Market.Pack, { 99999990100, 1 })
+    local ok2, mixed = pcall(c.FG.Market.Pack, { 99999990100, 1, 100, 4 })
+    string.format = format
+    T.ok(ok, tostring(packed))
+    T.eq(packed, "99999990100:99999990100:1|99999990100*1")
+    T.ok(ok2, tostring(mixed))
+    T.ok(mixed:match("^100:"), "the cheapest unit first: " .. tostring(mixed))
+    local back = c.FG.Market.Unpack and c.FG.Market.Unpack(packed)
+    if back then T.eq(back.buy, 99999990100, "read back whole") end
+end
+
 return tests

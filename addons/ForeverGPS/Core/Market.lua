@@ -231,8 +231,17 @@ function Market.Pack(list)
         end
     end
     local parts = {}
-    for i, p in ipairs(ladder) do parts[i] = p[1] .. "*" .. p[2] end
-    return ("%d:%d:%d|%s"):format(tiers[1][1], typical, total, table.concat(parts, ","))
+    for i, p in ipairs(ladder) do parts[i] = ("%.0f*%.0f"):format(p[1], p[2]) end
+    -- %.0f, not %d: the client's %d takes 32-bit integers only, and a listing at the highest
+    -- buyout (99,999,999,999 copper) overflowed it ("integer overflow attempting to store").
+    return ("%.0f:%.0f:%.0f|%s"):format(tiers[1][1], typical, total, table.concat(parts, ","))
+end
+
+-- One item packed, or nil when its listings cannot be (one strange listing must never stop a
+-- whole scan, or the window closing, from being stored).
+local function SafePack(list)
+    local ok, packed = pcall(Market.Pack, list)
+    return ok and packed or nil
 end
 
 -- A scan's prices into its house. A whole scan replaces the house's prices; a partial one
@@ -245,16 +254,22 @@ function Market.Store(key, units, opts)
     if opts.partial then
         house.fresh = house.fresh or {}
         for itemID, list in pairs(units) do
-            house.items[itemID] = Market.Pack(list)
-            house.fresh[itemID] = now
-            n = n + 1
+            local packed = SafePack(list)
+            if packed then
+                house.items[itemID] = packed
+                house.fresh[itemID] = now
+                n = n + 1
+            end
         end
         house.partialAt, house.partialSeen = now, opts.seen and opts.of and opts.seen / math.max(1, opts.of) or nil
     else
         local items = {}
         for itemID, list in pairs(units) do
-            items[itemID] = Market.Pack(list)
-            n = n + 1
+            local packed = SafePack(list)
+            if packed then
+                items[itemID] = packed
+                n = n + 1
+            end
         end
         house.items, house.scannedAt, house.count, house.fresh = items, now, n, nil
         house.partialAt, house.partialSeen = nil, nil

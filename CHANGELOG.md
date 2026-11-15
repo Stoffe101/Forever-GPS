@@ -2,6 +2,10 @@
 
 ## 2.7.0 (unreleased, not yet tested in the game or on a controller)
 
+### Prices: a listing at the highest buyout
+
+- **No more "integer overflow attempting to store 99999990100"** (reported from the game, 20 and 22 times in a row, at the end of a scan and when the auction house closed mid-read). An item listed at the highest buyout the game allows (about 10 million gold) went into the client's `%d`, which takes 32-bit integers only. Prices are now written with `%.0f`, and one item that cannot be stored no longer stops the rest of a scan from being saved. Gold amounts past 32 bits read correctly too.
+
 ### WoW Forever's own Gamepad UI
 
 Testers using the game's built-in controller interface (Options, Gamepad, "Enable Gamepad UI") saw "Forever-GPS has been blocked from an action only available to the Blizzard UI", again and again, as they do with other addons. The reason, from the Forever client's own UI code: that interface keeps its focus and button bookkeeping in shared tables, which anything an addon does to the game's menus, popups, panels or open world map writes in the addon's name; from then on Blizzard's restricted `SetPreferredGamepadInteractTarget()` is blocked at every target change. [docs/CONTROLLER.md](docs/CONTROLLER.md#the-games-gamepad-ui)
@@ -18,6 +22,16 @@ Testers using the game's built-in controller interface (Options, Gamepad, "Enabl
 ### Updated upstream
 
 - **EasyFind 5.3.0, EasyFind GPS 1.6.0, EasyFind Questie 1.3.0.** Their map fixes (opening the world map after a route no longer raises errors), WoW Forever portals that are not there no longer used, zeppelin docks named, lifts and the caves under Thunder Bluff walked properly, Directions from a group member's portrait, a quest's giver and ender in its tooltip, and more. Forever-GPS's own changes to them were merged three ways, and its taint protections kept where upstream does not have them yet.
+
+### ForeverGPS.API for other addons (branch `feature/public-api`, draft pull request 3)
+
+- **Version 1**: journeys by token (`NavigateTo`, `Status`, `IsActive`, `Current`, an ownership-safe `Release`, `EstimateSeconds`) and their events. [docs/API.md](docs/API.md)
+- **Version 2**, additive: another addon can hold Forever-GPS's arrows while the journey keeps running (never two arrows), walk its own legs on the walking grid in cancellable background batches (`LocalPaths`, read-only, the grid's settings untouched), and open a journey to the nearest mailbox, vendor, trainer and so on for the player to start.
+- **An addon's "go there now" starts sooner**: `NavigateTo{ start = true }` used to start the journey only after all of the planner's ways (fastest, safer, roads, overland, value) were planned, several seconds on a slow PC. It now starts as soon as the way the player prefers (their mode, else the first) is planned; the alternatives are not needed for such a trip. Tested: before, the journey started after 6 of 6 ways; now after the first.
+- `API.PlannedFlight()`, read-only: the taxi nodes the journey flies from and to within its next three steps, for HarvestMate Enhanced's optional "take flights automatically".
+- `API.QuestObjectiveTargets(questID)`, read-only: the creature, item and object ids a quest's objectives name, and which creatures drop an objective item, from Questie when it is loaded (nil without it). For HarvestMate Enhanced's quest-and-farm matching; it says nothing about whether a quest is available.
+- `/fgps diag` also probes `C_Map.GetMapPosFromWorldPos` and `CreateVector2D`, which the walks use; Luacheck knows `CreateVector2D` as a client function (EasyFind, EasyFind GPS and WoW Forever-only addons call it).
+- Not tried in the game yet: [MANUAL_TESTING.md](docs/MANUAL_TESTING.md#18-forevergpsapi-v2-with-harvestmate-enhanced) section 18.
 
 ### Maintenance
 
