@@ -538,4 +538,29 @@ function tests.aHearthStep_offersTheHearthstone()
     T.no(c.FG.Journey.View().pointing, "a cast is nothing to walk to")
 end
 
+-- API v2 PlannedFlight: the flight the journey takes next, by the game's node ids.
+function tests.plannedFlight_namesTheTaxiNodes_whileTheFlightIsAhead()
+    local c = Start({ mapID = 1455, x = 0.55, y = 0.48 })
+    local Route = c.ns.GPSRoute
+    Route.recordedKnown = { [6] = true, [7] = true }
+    Route.ForgetKnown()
+    T.no(c.FG.API.PlannedFlight(), "no journey: nothing")
+    local route = Go(c, { name = "Menethil Harbor", mapID = 1437, x = 0.1, y = 0.6 })
+    local index
+    for i, s in ipairs(route.steps) do
+        if s.kind == "taxi" then index = i end
+    end
+    T.ok(index, "a flight step")
+    route.active = math.max(1, index - 1)
+    local f = c.FG.API.PlannedFlight()
+    T.ok(f, "the flight ahead")
+    T.eq(f.toID, route.steps[index].toID, "to the planned node")
+    T.eq(f.fromID, route.steps[index].nodeID, "from the planned node")
+    route.active = index + 1
+    if route.steps[index + 1] and route.steps[index + 1].kind ~= "taxi" and not (route.steps[index + 2] and route.steps[index + 2].kind == "taxi")
+        and not (route.steps[index + 3] and route.steps[index + 3].kind == "taxi") then
+        T.no(c.FG.API.PlannedFlight(), "past the flight: nothing")
+    end
+end
+
 return tests

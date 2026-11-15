@@ -53,8 +53,8 @@
 --   API.LocalBound(mapID, ax, ay, bx, by) -> yards | nil
 --       The least the walk can cost, from the grid's landmarks: a cheap test
 --       of whether a leg can be straight at all, without a search.
---   API.NavigateToService(kind, spec?) and API.QuestObjectiveTargets(questID):
---       see their sections below.
+--   API.NavigateToService(kind, spec?), API.QuestObjectiveTargets(questID) and
+--   API.PlannedFlight(): see their sections below.
 --
 -- A journey belongs to a token only from the moment a route starts whose
 -- destination matches the request (same map, within MATCH_YARDS). Another
@@ -210,12 +210,44 @@ function API.On(event, fn)
     return false
 end
 
--- Planned: start it when the caller asked for that.
+-- Planned: start it when the caller asked for that. As soon as the way the player
+-- prefers (Forever-GPS's own mode choice, else the first way planned) is ready, not
+-- after every alternative: an addon asking for "go there now" waited for all five
+-- ways before (fastest, safer, roads, overland, value), which took several seconds.
+-- The alternatives are not needed for such a trip; the player can plan again for them.
+local function StartWhenWanted(p, j)
+    if not (p and j and j.start and p == j.plan and not j.starting) then return end
+    local want = FG.char and FG.char.mode or "fastest"
+    local wanted
+    for _, option in ipairs(p.options) do
+        if option.mode.key == want then wanted = option end
+    end
+    wanted = wanted or p.options[1]
+    if not (wanted and wanted.builtAt) then return end
+    local pick = wanted.steps and not wanted.noWay and not wanted.impractical and (wanted.same or wanted) or nil
+    if not pick then
+        -- The wanted way has no route: the first that works (the full plan decides when all fail).
+        for _, option in ipairs(p.options) do
+            if option.builtAt and option.steps and not option.noWay then pick = option break end
+        end
+    end
+    if not pick then return end
+    j.starting = true
+    p.selected = pick
+    Planner.Start()
+end
+API._StartWhenWanted = StartWhenWanted
+
+FG.On("plan:changed", function(p)
+    local j = Pending()
+    if j and j.start then StartWhenWanted(p, j) end
+end)
+
 FG.On("plan:done", function()
     local j = Pending()
     if not (j and j.start) then return end
     local p = Planner.Current()
-    if p and p.status == "ready" and p == j.plan then Planner.Start() end
+    if p and p.status == "ready" and p == j.plan and not j.starting then Planner.Start() end
 end)
 
 FG.On("route:started", function(dest)
@@ -619,6 +651,27 @@ function API.NavigateToService(kind, spec)
     Planner.Inspect(pick)
     if FG.Window and FG.Window.ShowRoute then FG.Try(FG.Window.ShowRoute) end
     return true, pick.name
+end
+
+-- ==== version 2: the flight the journey takes next ==========================
+--   API.PlannedFlight() -> { fromID, toID, learn, step, steps } | nil
+--       When the journey being followed flies within its next three steps: the
+--       taxi node ids it flies from and to (the game's own node ids, as
+--       C_TaxiMap.GetAllTaxiNodes gives them) and whether the flight master to fly
+--       from must be learned first. Read-only: another addon at an open flight
+--       map may take that flight for the player when the player has asked it to.
+--       nil when no journey runs or none of its next steps is a flight.
+function API.PlannedFlight()
+    local route = Bridge.ActiveRoute()
+    if not (route and type(route.steps) == "table") then return nil end
+    local first = route.active or 1
+    for i = first, math.min(#route.steps, first + 2) do
+        local st = route.steps[i]
+        if type(st) == "table" and st.kind == "taxi" and Num(st.toID) then
+            return { fromID = Num(st.nodeID), toID = st.toID, learn = st.learn and true or nil, step = i, steps = #route.steps }
+        end
+    end
+    return nil
 end
 
 -- ==== version 2: what a quest asks for ======================================

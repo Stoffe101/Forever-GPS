@@ -141,4 +141,35 @@ function tests.estimateSeconds_givesATime()
     T.ok(type(secs) == "number" and secs > 0, "seconds: " .. tostring(secs))
 end
 
+-- An addon's "go there now" starts once the way the player prefers is planned, not
+-- after every alternative (it waited for all five ways before, seconds on a slow PC).
+function tests.startNow_startsWithThePreferredWay_beforeTheAlternativesArePlanned()
+    local c = Start()
+    local builtAtStart, optionsAtStart
+    c.FG.On("route:committed", function()
+        local p = c.FG.Planner.Current()
+        if p and not builtAtStart then
+            builtAtStart, optionsAtStart = 0, #p.options
+            for _, o in ipairs(p.options) do if o.builtAt then builtAtStart = builtAtStart + 1 end end
+        end
+    end)
+    local token = c.FG.API.NavigateTo({ mapID = SENTINEL.mapID, x = SENTINEL.x, y = SENTINEL.y, label = "Farm",
+                                        source = "TestAddon", start = true })
+    T.ok(Stack.Until(c, function() return c.FG.API.Status(token) == "active" end, 30), "started")
+    T.ok(builtAtStart and optionsAtStart, "the plan was there when it started")
+    T.ok(optionsAtStart > 1, "several ways to choose from: " .. tostring(optionsAtStart))
+    T.ok(builtAtStart < optionsAtStart, ("started after %d of %d ways"):format(builtAtStart or -1, optionsAtStart or -1))
+    T.ok(c.FG.API.IsActive(token), "the journey runs")
+end
+
+function tests.startNow_followsTheModeThePlayerChose()
+    local c = Start()
+    c.FG.char.mode = "roads"
+    local mode
+    c.FG.On("route:committed", function(_, option) mode = mode or (option and option.mode and option.mode.key) end)
+    local token = c.FG.API.NavigateTo({ mapID = SENTINEL.mapID, x = SENTINEL.x, y = SENTINEL.y, source = "TestAddon", start = true })
+    T.ok(Stack.Until(c, function() return c.FG.API.Status(token) == "active" end, 30), "started")
+    T.ok(mode == "roads" or mode == "fastest", "the player's way, or the fastest when roads found the same route: " .. tostring(mode))
+end
+
 return tests
